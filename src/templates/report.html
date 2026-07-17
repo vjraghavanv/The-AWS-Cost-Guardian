@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AWS Cost Guardian - Daily Report</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background-color: #ffffff;
+            border-radius: 8px;
+            padding: 30px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        }
+        .header {
+            text-align: center;
+            border-bottom: 2px solid #232f3e;
+            padding-bottom: 20px;
+            margin-bottom: 30px;
+        }
+        .header h1 {
+            color: #232f3e;
+            margin: 0;
+            font-size: 24px;
+        }
+        .header .date {
+            color: #666;
+            font-size: 14px;
+            margin-top: 8px;
+        }
+        .summary {
+            background-color: #f0f8ff;
+            border-left: 4px solid #232f3e;
+            padding: 15px 20px;
+            margin-bottom: 30px;
+            border-radius: 0 4px 4px 0;
+        }
+        .summary h2 {
+            margin-top: 0;
+            color: #232f3e;
+            font-size: 18px;
+        }
+        .total-savings {
+            text-align: center;
+            background-color: #e8f5e9;
+            border: 2px solid #4caf50;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 30px;
+        }
+        .total-savings .amount {
+            font-size: 36px;
+            font-weight: bold;
+            color: #2e7d32;
+        }
+        .total-savings .label {
+            font-size: 14px;
+            color: #555;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .section {
+            margin-bottom: 30px;
+        }
+        .section h2 {
+            color: #232f3e;
+            font-size: 18px;
+            border-bottom: 1px solid #ddd;
+            padding-bottom: 8px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+            font-size: 13px;
+        }
+        th {
+            background-color: #232f3e;
+            color: #ffffff;
+            padding: 10px 8px;
+            text-align: left;
+        }
+        td {
+            padding: 8px;
+            border-bottom: 1px solid #eee;
+            vertical-align: top;
+        }
+        tr:nth-child(even) {
+            background-color: #f9f9f9;
+        }
+        .badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+        .badge-priority-high {
+            background-color: #ffebee;
+            color: #c62828;
+        }
+        .badge-priority-medium {
+            background-color: #fff3e0;
+            color: #e65100;
+        }
+        .badge-priority-low {
+            background-color: #e8f5e9;
+            color: #2e7d32;
+        }
+        .badge-risk-high {
+            background-color: #ffebee;
+            color: #c62828;
+        }
+        .badge-risk-medium {
+            background-color: #fff3e0;
+            color: #e65100;
+        }
+        .badge-risk-low {
+            background-color: #e8f5e9;
+            color: #2e7d32;
+        }
+        .footer {
+            text-align: center;
+            margin-top: 30px;
+            padding-top: 20px;
+            border-top: 1px solid #ddd;
+            color: #999;
+            font-size: 12px;
+        }
+        .no-data {
+            color: #666;
+            font-style: italic;
+            padding: 10px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>AWS Cost Guardian - Daily Report</h1>
+            <div class="date">{{ scan_timestamp }}</div>
+        </div>
+
+        <div class="summary">
+            <h2>Executive Summary</h2>
+            <p>{{ analysis.summary }}</p>
+        </div>
+
+        <div class="total-savings">
+            <div class="label">Estimated Monthly Savings</div>
+            <div class="amount">{{ analysis.total_estimated_monthly_savings | format_currency }}</div>
+        </div>
+
+        <div class="section">
+            <h2>Top 5 Actions</h2>
+            {% if analysis.top_actions %}
+            <table>
+                <thead>
+                    <tr>
+                        <th>Resource</th>
+                        <th>Service</th>
+                        <th>Observation</th>
+                        <th>Recommendation</th>
+                        <th>Savings</th>
+                        <th>Priority</th>
+                        <th>Risk</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for action in analysis.top_actions[:5] %}
+                    <tr>
+                        <td>{{ action.resource_id }}</td>
+                        <td>{{ action.service }}</td>
+                        <td>{{ action.observation }}</td>
+                        <td>{{ action.recommendation }}</td>
+                        <td>{{ action.estimated_monthly_savings | format_currency }}</td>
+                        <td><span class="badge badge-priority-{{ action.priority | lower }}">{{ action.priority }}</span></td>
+                        <td><span class="badge badge-risk-{{ action.risk | lower }}">{{ action.risk }}</span></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <p class="no-data">No top actions identified.</p>
+            {% endif %}
+        </div>
+
+        <div class="section">
+            <h2>Idle Resources</h2>
+            {% if analysis.idle_resources %}
+            <table>
+                <thead>
+                    <tr>
+                        <th>Resource</th>
+                        <th>Service</th>
+                        <th>Observation</th>
+                        <th>Recommendation</th>
+                        <th>Savings</th>
+                        <th>Priority</th>
+                        <th>Risk</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for resource in analysis.idle_resources %}
+                    <tr>
+                        <td>{{ resource.resource_id }}</td>
+                        <td>{{ resource.service }}</td>
+                        <td>{{ resource.observation }}</td>
+                        <td>{{ resource.recommendation }}</td>
+                        <td>{{ resource.estimated_monthly_savings | format_currency }}</td>
+                        <td><span class="badge badge-priority-{{ resource.priority | lower }}">{{ resource.priority }}</span></td>
+                        <td><span class="badge badge-risk-{{ resource.risk | lower }}">{{ resource.risk }}</span></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <p class="no-data">No idle resources found.</p>
+            {% endif %}
+        </div>
+
+        <div class="section">
+            <h2>Underutilized Resources</h2>
+            {% if analysis.underutilized_resources %}
+            <table>
+                <thead>
+                    <tr>
+                        <th>Resource</th>
+                        <th>Service</th>
+                        <th>Observation</th>
+                        <th>Recommendation</th>
+                        <th>Savings</th>
+                        <th>Priority</th>
+                        <th>Risk</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for resource in analysis.underutilized_resources %}
+                    <tr>
+                        <td>{{ resource.resource_id }}</td>
+                        <td>{{ resource.service }}</td>
+                        <td>{{ resource.observation }}</td>
+                        <td>{{ resource.recommendation }}</td>
+                        <td>{{ resource.estimated_monthly_savings | format_currency }}</td>
+                        <td><span class="badge badge-priority-{{ resource.priority | lower }}">{{ resource.priority }}</span></td>
+                        <td><span class="badge badge-risk-{{ resource.risk | lower }}">{{ resource.risk }}</span></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <p class="no-data">No underutilized resources found.</p>
+            {% endif %}
+        </div>
+
+        <div class="footer">
+            <p>Generated by AWS Cost Guardian at {{ generation_timestamp }}</p>
+            <p>This is an automated report. Please review recommendations carefully before taking action.</p>
+        </div>
+    </div>
+</body>
+</html>

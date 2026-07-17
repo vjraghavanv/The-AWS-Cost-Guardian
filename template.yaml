@@ -1,0 +1,223 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  AWS Cost Guardian - Autonomous AI-powered FinOps agent that scans AWS services
+  for idle/underutilized resources and delivers cost optimization reports via email.
+
+Parameters:
+  ScheduleExpression:
+    Type: String
+    Default: "cron(0 22 * * ? *)"
+    Description: EventBridge schedule expression for nightly execution (default 10 PM UTC daily)
+
+  RecipientEmails:
+    Type: String
+    Default: "admin@example.com"
+    Description: Comma-separated list of email addresses to receive cost reports
+
+  ScanRegions:
+    Type: String
+    Default: "us-east-1"
+    Description: Comma-separated list of AWS regions to scan for resources
+
+  S3SizeThresholdGB:
+    Type: String
+    Default: "100"
+    Description: S3 bucket size threshold in GB above which buckets are flagged
+
+  SenderEmail:
+    Type: String
+    Default: "cost-guardian@example.com"
+    Description: Verified SES sender email address for outbound reports
+
+Globals:
+  Function:
+    Timeout: 900
+
+Resources:
+  CostGuardianFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: CostGuardianFunction
+      Handler: src.handler.handler
+      Runtime: python3.12
+      CodeUri: s3://cost-guardian-deploy-575152933064/lambda-package.zip
+      MemorySize: 512
+      Timeout: 900
+      Role: !GetAtt CostGuardianRole.Arn
+      Events:
+        ScheduleEvent:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: !Ref ScheduleExpression
+            RetryPolicy:
+              MaximumRetryAttempts: 2
+
+  CostGuardianRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: CostGuardianRole
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: CostGuardianReadOnlyPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: EC2ReadOnly
+                Effect: Allow
+                Action:
+                  - ec2:DescribeInstances
+                  - ec2:DescribeVolumes
+                  - ec2:DescribeAddresses
+                  - ec2:DescribeNatGateways
+                  - ec2:DescribeNetworkInterfaces
+                  - ec2:DescribeRegions
+                Resource: "*"
+              - Sid: RDSReadOnly
+                Effect: Allow
+                Action:
+                  - rds:DescribeDBInstances
+                  - rds:DescribeDBClusters
+                Resource: "*"
+              - Sid: ELBReadOnly
+                Effect: Allow
+                Action:
+                  - elasticloadbalancing:DescribeLoadBalancers
+                  - elasticloadbalancing:DescribeTargetGroups
+                  - elasticloadbalancing:DescribeTargetHealth
+                  - elasticloadbalancing:DescribeListeners
+                Resource: "*"
+              - Sid: EKSReadOnly
+                Effect: Allow
+                Action:
+                  - eks:ListClusters
+                  - eks:DescribeCluster
+                Resource: "*"
+              - Sid: LambdaReadOnly
+                Effect: Allow
+                Action:
+                  - lambda:ListFunctions
+                  - lambda:GetFunction
+                Resource: "*"
+              - Sid: S3ReadOnly
+                Effect: Allow
+                Action:
+                  - s3:ListAllMyBuckets
+                  - s3:GetBucketLocation
+                Resource: "*"
+              - Sid: CloudWatchLogsReadOnly
+                Effect: Allow
+                Action:
+                  - logs:DescribeLogGroups
+                Resource: "*"
+              - Sid: SageMakerReadOnly
+                Effect: Allow
+                Action:
+                  - sagemaker:ListEndpoints
+                  - sagemaker:DescribeEndpoint
+                Resource: "*"
+              - Sid: CloudWatchMetrics
+                Effect: Allow
+                Action:
+                  - cloudwatch:GetMetricStatistics
+                Resource: "*"
+              - Sid: BedrockInvoke
+                Effect: Allow
+                Action:
+                  - bedrock:InvokeModel
+                Resource: "*"
+              - Sid: SESAccess
+                Effect: Allow
+                Action:
+                  - ses:SendEmail
+                Resource: "*"
+              - Sid: SNSPublish
+                Effect: Allow
+                Action:
+                  - sns:Publish
+                Resource: !Ref CostGuardianAlertsTopic
+              - Sid: SSMParameterAccess
+                Effect: Allow
+                Action:
+                  - ssm:GetParameter
+                Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/cost-guardian/*"
+
+  CostGuardianLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/CostGuardianFunction
+      RetentionInDays: 30
+
+  CostGuardianAlertsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: CostGuardianAlertsTopic
+
+  RegionsParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /cost-guardian/regions
+      Type: String
+      Value: !Ref ScanRegions
+      Description: Comma-separated list of AWS regions to scan
+
+  RecipientEmailsParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /cost-guardian/recipient-emails
+      Type: String
+      Value: !Ref RecipientEmails
+      Description: Comma-separated list of email addresses to receive cost reports
+
+  SenderEmailParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /cost-guardian/sender-email
+      Type: String
+      Value: !Ref SenderEmail
+      Description: Verified SES sender email address
+
+  SNSTopicArnParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /cost-guardian/sns-topic-arn
+      Type: String
+      Value: !Ref CostGuardianAlertsTopic
+      Description: SNS topic ARN for failure alerts
+
+  S3SizeThresholdParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /cost-guardian/s3-size-threshold-gb
+      Type: String
+      Value: !Ref S3SizeThresholdGB
+      Description: S3 bucket size threshold in GB
+
+  LambdaTimeoutParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /cost-guardian/lambda-timeout-seconds
+      Type: String
+      Value: "900"
+      Description: Lambda function timeout in seconds
+
+Outputs:
+  LambdaFunctionArn:
+    Description: ARN of the Cost Guardian Lambda function
+    Value: !GetAtt CostGuardianFunction.Arn
+
+  LogGroupName:
+    Description: Name of the CloudWatch Log Group
+    Value: !Ref CostGuardianLogGroup
+
+  SNSTopicArn:
+    Description: ARN of the SNS alerts topic
+    Value: !Ref CostGuardianAlertsTopic

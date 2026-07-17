@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AWS Cost Guardian — Build Log & Guide</title>
+    <style>
+        :root {
+            --bg: #0d1117;
+            --surface: #161b22;
+            --border: #30363d;
+            --text: #e6edf3;
+            --muted: #8b949e;
+            --accent: #58a6ff;
+            --accent-bg: #1f6feb22;
+            --green: #3fb950;
+            --code-bg: #1c2128;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.7; }
+        .hero { background: linear-gradient(135deg, #0d1117, #161b22, #1a1f2e); border-bottom: 1px solid var(--border); padding: 80px 20px 60px; text-align: center; }
+        .hero h1 { font-size: 2.8rem; background: linear-gradient(135deg, #58a6ff, #3fb950); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; margin-bottom: 16px; }
+        .hero .sub { font-size: 1.15rem; color: var(--muted); max-width: 720px; margin: 0 auto; }
+        .badges { display: flex; gap: 10px; justify-content: center; margin-top: 24px; flex-wrap: wrap; }
+        .badge { background: var(--accent-bg); border: 1px solid var(--accent); border-radius: 20px; padding: 5px 14px; font-size: 0.82rem; color: var(--accent); }
+        .container { max-width: 860px; margin: 0 auto; padding: 48px 20px 80px; }
+        h2 { font-size: 1.7rem; margin: 56px 0 16px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+        h3 { font-size: 1.25rem; margin: 36px 0 12px; color: var(--accent); }
+        p { margin: 12px 0; color: var(--muted); }
+        strong { color: var(--text); }
+        ul, ol { margin: 12px 0 12px 24px; color: var(--muted); }
+        li { margin: 6px 0; }
+        code { background: var(--code-bg); border: 1px solid var(--border); border-radius: 4px; padding: 2px 6px; font-family: 'SF Mono', 'Fira Code', monospace; font-size: 0.87em; color: var(--accent); }
+        pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 20px; overflow-x: auto; margin: 16px 0; }
+        pre code { background: none; border: none; padding: 0; font-size: 0.84rem; color: var(--text); }
+        blockquote { border-left: 3px solid var(--accent); margin: 16px 0; padding: 12px 20px; background: var(--surface); border-radius: 0 8px 8px 0; color: var(--muted); font-style: italic; }
+        table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.88rem; }
+        th { background: var(--surface); border: 1px solid var(--border); padding: 10px 14px; text-align: left; font-weight: 600; }
+        td { border: 1px solid var(--border); padding: 10px 14px; color: var(--muted); }
+        hr { border: none; border-top: 1px solid var(--border); margin: 56px 0; }
+        .callout { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px 20px; margin: 20px 0; }
+        .callout strong { color: var(--green); }
+        .arch { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 20px; margin: 20px 0; font-family: monospace; font-size: 0.84rem; white-space: pre; overflow-x: auto; color: var(--muted); line-height: 1.8; }
+        .footer { text-align: center; padding: 40px 20px; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.84rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+    </style>
+</head>
+<body>
+    <div class="hero">
+        <h1>AWS Cost Guardian</h1>
+        <p class="sub">An autonomous AI-powered FinOps agent that scans your AWS account nightly, identifies waste, and delivers actionable cost optimization recommendations to your inbox.</p>
+        <div class="badges">
+            <span class="badge">Python 3.13</span>
+            <span class="badge">AWS SAM</span>
+            <span class="badge">Amazon Bedrock</span>
+            <span class="badge">Nova Lite</span>
+            <span class="badge">11 AWS Services</span>
+            <span class="badge">Zero-Click</span>
+        </div>
+    </div>
+
+    <div class="container">
+
+        <h2>What Is This?</h2>
+        <p>AWS Cost Guardian is an entry in the <strong>AWS Builder Center Weekend Agent Challenge</strong>. It's a fully autonomous agent — no dashboard to check, no CLI to run. It wakes up at 10 PM UTC every night, scans your AWS account across 11 services, sends the resource inventory to Amazon Bedrock (Nova Lite) for AI-powered analysis, and delivers a prioritized cost optimization report straight to your email.</p>
+
+        <div class="callout">
+            <strong>The agent pattern:</strong> EventBridge Scheduler → Lambda → Scan 11 services → Bedrock analysis → HTML report → SES email (with SNS fallback)
+        </div>
+
+        <h2>Architecture</h2>
+        <div class="arch">EventBridge Scheduler (cron: 10 PM UTC)
+        │
+        ▼
+┌─────────────────────────────────────────────┐
+│         Cost Guardian Lambda (Python 3.13)   │
+│                                             │
+│  ┌──────────┐  ┌───────────┐  ┌──────────┐ │
+│  │  Config  │  │  Scanner  │  │ Analyzer │ │
+│  │  Loader  │  │Orchestrator│ │ (Bedrock)│ │
+│  └────┬─────┘  └─────┬─────┘  └────┬─────┘ │
+│       │               │              │       │
+│       ▼               ▼              ▼       │
+│  Parameter       11 Service     Nova Lite    │
+│   Store          Scanners       InvokeModel  │
+│                      │              │        │
+│                      ▼              ▼        │
+│              ┌──────────────┐  ┌──────────┐  │
+│              │   Report     │  │ Notifier │  │
+│              │  Generator   │  │ SES/SNS  │  │
+│              └──────────────┘  └──────────┘  │
+└─────────────────────────────────────────────┘
+        │
+        ▼
+   📧 Cost Report → Your Inbox</div>
+
+        <h2>Services Scanned</h2>
+        <table>
+            <tr><th>Service</th><th>What's Detected</th></tr>
+            <tr><td>EC2</td><td>Idle/stopped instances, low CPU utilization</td></tr>
+            <tr><td>RDS</td><td>Oversized instances, low connection count</td></tr>
+            <tr><td>EBS</td><td>Unattached volumes, low IOPS usage</td></tr>
+            <tr><td>Elastic IPs</td><td>Unassociated EIPs ($3.65/mo wasted each)</td></tr>
+            <tr><td>NAT Gateways</td><td>Low bytes processed</td></tr>
+            <tr><td>Load Balancers</td><td>ALB/NLB with zero request count</td></tr>
+            <tr><td>EKS</td><td>Cluster and node group metadata</td></tr>
+            <tr><td>Lambda</td><td>Functions with zero invocations</td></tr>
+            <tr><td>S3</td><td>Buckets exceeding size threshold</td></tr>
+            <tr><td>CloudWatch Logs</td><td>Log groups with no retention policy</td></tr>
+            <tr><td>SageMaker</td><td>Idle endpoints with low utilization</td></tr>
+        </table>
+
+        <h2>Key Design Decisions</h2>
+        <ul>
+            <li><strong>Single Lambda, pipeline architecture</strong> — All stages (scan → analyze → report → notify) run in one invocation. The 15-minute Lambda timeout is sufficient for ~11 services across multiple regions. Avoids Step Functions orchestration complexity.</li>
+            <li><strong>Read-only IAM from day one</strong> — The agent never has write/delete permissions on the resources it scans. Least-privilege by design, not retrofit.</li>
+            <li><strong>Fault tolerance per-service</strong> — One failing AWS API doesn't kill the whole report. Failed services are logged and skipped; successful services still produce results.</li>
+            <li><strong>SES with SNS fallback</strong> — Primary delivery via email. If SES fails after 3 retries, an alert is published to SNS so the failure itself isn't silent.</li>
+            <li><strong>Parameter Store for all config</strong> — No hardcoded emails, regions, or thresholds. Everything configurable at runtime without redeployment.</li>
+            <li><strong>Structured JSON logging</strong> — Every log entry includes correlation_id, timestamp, service_name, and level. Timeout warnings at 80% threshold.</li>
+        </ul>
+
+        <h2>How It Was Built</h2>
+        <p>This project was built using <strong>Kiro's spec-driven development</strong> workflow:</p>
+        <ol>
+            <li><strong>Requirements</strong> — 10 formal requirements with SHALL/WHEN/IF/THEN acceptance criteria, covering scheduled execution, resource collection, AI analysis, report generation, email delivery, security, observability, infrastructure-as-code, modularity, and testability.</li>
+            <li><strong>Design</strong> — Full technical design with typed interfaces, data models (dataclasses), 14 correctness properties, error hierarchy, retry configuration, and a testing strategy using both pytest and Hypothesis property-based tests.</li>
+            <li><strong>Implementation</strong> — 15 top-level tasks broken into ~50 subtasks, executed sequentially with test checkpoints between major phases. Optional property-based tests marked separately from MVP-required work.</li>
+        </ol>
+
+        <h3>Tech Stack</h3>
+        <table>
+            <tr><th>Layer</th><th>Technology</th></tr>
+            <tr><td>Runtime</td><td>Python 3.13, AWS Lambda</td></tr>
+            <tr><td>AI/ML</td><td>Amazon Bedrock, Nova Lite (amazon.nova-lite-v1:0)</td></tr>
+            <tr><td>Infrastructure</td><td>AWS SAM (template.yaml)</td></tr>
+            <tr><td>Scheduling</td><td>Amazon EventBridge Scheduler</td></tr>
+            <tr><td>Configuration</td><td>AWS Systems Manager Parameter Store</td></tr>
+            <tr><td>Delivery</td><td>Amazon SES (email) + Amazon SNS (fallback alerts)</td></tr>
+            <tr><td>Monitoring</td><td>Amazon CloudWatch Logs (structured JSON, 30-day retention)</td></tr>
+            <tr><td>Testing</td><td>pytest, Hypothesis (property-based), moto (AWS mocking)</td></tr>
+        </table>
+
+        <h2>Deployment</h2>
+        <pre><code>sam build
+sam deploy --guided \
+  --parameter-overrides \
+    RecipientEmails="you@example.com" \
+    SenderEmail="verified-sender@yourdomain.com" \
+    ScanRegions="us-east-1,us-west-2"</code></pre>
+
+        <h3>Prerequisites</h3>
+        <ul>
+            <li>AWS account with SAM CLI configured</li>
+            <li>Bedrock Nova Lite model access enabled in your region</li>
+            <li>SES sender email verified (recipient too, if still in sandbox)</li>
+            <li>Python 3.13 runtime available</li>
+        </ul>
+
+        <h2>Project Structure</h2>
+        <pre><code>src/
+├── config/settings.py          # Parameter Store config loader
+├── handler.py                  # Lambda entry point, pipeline orchestration
+├── models/
+│   ├── analysis.py             # Recommendation, AnalysisResult, NotificationResult
+│   ├── exceptions.py           # CostGuardianError hierarchy
+│   ├── resources.py            # ResourceItem, ResourceInventory
+│   └── settings.py             # Settings dataclass
+├── prompts/analysis_prompt.py  # Bedrock Nova Lite prompt template
+├── services/
+│   ├── analyzer.py             # Bedrock InvokeModel + response parsing
+│   ├── notifier.py             # SES email + SNS fallback
+│   ├── report_generator.py     # Jinja2 HTML rendering
+│   ├── scanner.py              # Orchestrator (regions × scanners)
+│   └── scanners/               # 11 per-service scanner modules
+│       ├── base.py             # BaseScanner ABC
+│       ├── ec2_scanner.py
+│       ├── rds_scanner.py
+│       ├── ebs_scanner.py
+│       ├── eip_scanner.py
+│       ├── nat_gateway_scanner.py
+│       ├── lb_scanner.py
+│       ├── eks_scanner.py
+│       ├── lambda_scanner.py
+│       ├── s3_scanner.py
+│       ├── cloudwatch_logs_scanner.py
+│       └── sagemaker_scanner.py
+├── templates/report.html       # HTML email template (Jinja2)
+└── utils/
+    ├── logger.py               # Structured JSON logging
+    └── retry.py                # Exponential backoff decorator
+template.yaml                   # AWS SAM infrastructure definition
+tests/                          # Unit + property-based tests</code></pre>
+
+        <h2>Correctness Properties</h2>
+        <p>14 formal properties were defined to specify what "correct" means for this system:</p>
+        <ol>
+            <li>Scanner invocation coverage: N regions × M scanners = N×M invocations</li>
+            <li>Utilization metrics populated for applicable resources</li>
+            <li>ResourceInventory serialization round-trip preserves all fields</li>
+            <li>Fault tolerance: failing services don't block others</li>
+            <li>Non-empty inventory triggers Bedrock; empty inventory skips it</li>
+            <li>Bedrock response parsing produces complete AnalysisResult</li>
+            <li>Retry exhaustion: N+1 failures raises error; success on attempt ≤ N+1 returns result</li>
+            <li>Report contains all required sections (savings, top actions, idle, underutilized)</li>
+            <li>Currency formatting: any float → $X.XX</li>
+            <li>Notifier uses correct SES parameters from settings</li>
+            <li>SES failure triggers SNS fallback</li>
+            <li>Structured log entries contain required fields</li>
+            <li>Timeout warning at 80% threshold, not below</li>
+            <li>Exception logging includes full stack trace</li>
+        </ol>
+
+        <hr>
+
+        <h2>The Challenge</h2>
+        <p>Built for the <strong>AWS Builder Center Weekend Agent Challenge (July 2026)</strong>. The brief asks: build an autonomous agent that runs without human intervention, uses Amazon Bedrock for intelligence, and delivers value through a push-based mechanism.</p>
+        <p>AWS Cost Guardian answers that by being the FinOps consultant that works while you sleep — scanning, analyzing, and reporting so you wake up to actionable savings recommendations every morning.</p>
+
+        <div class="callout">
+            <strong>Links:</strong><br>
+            GitHub: <a href="#">[your-repo-url]</a><br>
+            Challenge: <a href="https://community.aws/builderscenter">AWS Builder Center</a>
+        </div>
+
+    </div>
+
+    <div class="footer">
+        <p>Built with Kiro · AWS Cost Guardian · Weekend Agent Challenge 2026</p>
+    </div>
+</body>
+</html>

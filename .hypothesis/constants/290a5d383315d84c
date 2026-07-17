@@ -1,0 +1,4 @@
+# file: /Users/vijayaraghavanvashudevan/Documents/aws ug mdu/CostOptimizedAgent/src/models/resources.py
+# hypothesis_version: 6.131.15
+
+['created_at', 'items', 'last_activity', 'region', 'regions_scanned', 'resource_id', 'resource_type', 'scan_timestamp', 'service', 'services_failed', 'services_scanned', 'state', 'tags', 'utilization_metrics']

@@ -1,0 +1,169 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e2]:
+    - heading "AWS Cost Guardian" [level=1] [ref=e3]
+    - paragraph [ref=e4]: An autonomous AI-powered FinOps agent that scans your AWS account nightly, identifies waste, and delivers actionable cost optimization recommendations to your inbox.
+    - generic [ref=e5]:
+      - generic [ref=e6]: Python 3.13
+      - generic [ref=e7]: AWS SAM
+      - generic [ref=e8]: Amazon Bedrock
+      - generic [ref=e9]: Nova Lite
+      - generic [ref=e10]: 11 AWS Services
+      - generic [ref=e11]: Zero-Click
+  - generic [ref=e12]:
+    - heading "What Is This?" [level=2] [ref=e13]
+    - paragraph [ref=e14]:
+      - text: AWS Cost Guardian is an entry in the
+      - strong [ref=e15]: AWS Builder Center Weekend Agent Challenge
+      - text: . It's a fully autonomous agent — no dashboard to check, no CLI to run. It wakes up at 10 PM UTC every night, scans your AWS account across 11 services, sends the resource inventory to Amazon Bedrock (Nova Lite) for AI-powered analysis, and delivers a prioritized cost optimization report straight to your email.
+    - generic [ref=e16]:
+      - strong [ref=e17]: "The agent pattern:"
+      - text: EventBridge Scheduler → Lambda → Scan 11 services → Bedrock analysis → HTML report → SES email (with SNS fallback)
+    - heading "Architecture" [level=2] [ref=e18]
+    - generic [ref=e19]: "EventBridge Scheduler (cron: 10 PM UTC) │ ▼ ┌─────────────────────────────────────────────┐ │ Cost Guardian Lambda (Python 3.13) │ │ │ │ ┌──────────┐ ┌───────────┐ ┌──────────┐ │ │ │ Config │ │ Scanner │ │ Analyzer │ │ │ │ Loader │ │Orchestrator│ │ (Bedrock)│ │ │ └────┬─────┘ └─────┬─────┘ └────┬─────┘ │ │ │ │ │ │ │ ▼ ▼ ▼ │ │ Parameter 11 Service Nova Lite │ │ Store Scanners InvokeModel │ │ │ │ │ │ ▼ ▼ │ │ ┌──────────────┐ ┌──────────┐ │ │ │ Report │ │ Notifier │ │ │ │ Generator │ │ SES/SNS │ │ │ └──────────────┘ └──────────┘ │ └─────────────────────────────────────────────┘ │ ▼ 📧 Cost Report → Your Inbox"
+    - heading "Services Scanned" [level=2] [ref=e20]
+    - table [ref=e21]:
+      - rowgroup [ref=e22]:
+        - row [ref=e23]:
+          - columnheader "Service" [ref=e24]
+          - columnheader "What's Detected" [ref=e25]
+        - row [ref=e26]:
+          - cell "EC2" [ref=e27]
+          - cell "Idle/stopped instances, low CPU utilization" [ref=e28]
+        - row [ref=e29]:
+          - cell "RDS" [ref=e30]
+          - cell "Oversized instances, low connection count" [ref=e31]
+        - row [ref=e32]:
+          - cell "EBS" [ref=e33]
+          - cell "Unattached volumes, low IOPS usage" [ref=e34]
+        - row [ref=e35]:
+          - cell "Elastic IPs" [ref=e36]
+          - cell "Unassociated EIPs ($3.65/mo wasted each)" [ref=e37]
+        - row [ref=e38]:
+          - cell "NAT Gateways" [ref=e39]
+          - cell "Low bytes processed" [ref=e40]
+        - row [ref=e41]:
+          - cell "Load Balancers" [ref=e42]
+          - cell "ALB/NLB with zero request count" [ref=e43]
+        - row [ref=e44]:
+          - cell "EKS" [ref=e45]
+          - cell "Cluster and node group metadata" [ref=e46]
+        - row [ref=e47]:
+          - cell "Lambda" [ref=e48]
+          - cell "Functions with zero invocations" [ref=e49]
+        - row [ref=e50]:
+          - cell "S3" [ref=e51]
+          - cell "Buckets exceeding size threshold" [ref=e52]
+        - row [ref=e53]:
+          - cell "CloudWatch Logs" [ref=e54]
+          - cell "Log groups with no retention policy" [ref=e55]
+        - row [ref=e56]:
+          - cell "SageMaker" [ref=e57]
+          - cell "Idle endpoints with low utilization" [ref=e58]
+    - heading "Key Design Decisions" [level=2] [ref=e59]
+    - list [ref=e60]:
+      - listitem [ref=e61]:
+        - strong [ref=e62]: Single Lambda, pipeline architecture
+        - text: — All stages (scan → analyze → report → notify) run in one invocation. The 15-minute Lambda timeout is sufficient for ~11 services across multiple regions. Avoids Step Functions orchestration complexity.
+      - listitem [ref=e63]:
+        - strong [ref=e64]: Read-only IAM from day one
+        - text: — The agent never has write/delete permissions on the resources it scans. Least-privilege by design, not retrofit.
+      - listitem [ref=e65]:
+        - strong [ref=e66]: Fault tolerance per-service
+        - text: — One failing AWS API doesn't kill the whole report. Failed services are logged and skipped; successful services still produce results.
+      - listitem [ref=e67]:
+        - strong [ref=e68]: SES with SNS fallback
+        - text: — Primary delivery via email. If SES fails after 3 retries, an alert is published to SNS so the failure itself isn't silent.
+      - listitem [ref=e69]:
+        - strong [ref=e70]: Parameter Store for all config
+        - text: — No hardcoded emails, regions, or thresholds. Everything configurable at runtime without redeployment.
+      - listitem [ref=e71]:
+        - strong [ref=e72]: Structured JSON logging
+        - text: — Every log entry includes correlation_id, timestamp, service_name, and level. Timeout warnings at 80% threshold.
+    - heading "How It Was Built" [level=2] [ref=e73]
+    - paragraph [ref=e74]:
+      - text: This project was built using
+      - strong [ref=e75]: Kiro's spec-driven development
+      - text: "workflow:"
+    - list [ref=e76]:
+      - listitem [ref=e77]:
+        - strong [ref=e78]: Requirements
+        - text: — 10 formal requirements with SHALL/WHEN/IF/THEN acceptance criteria, covering scheduled execution, resource collection, AI analysis, report generation, email delivery, security, observability, infrastructure-as-code, modularity, and testability.
+      - listitem [ref=e79]:
+        - strong [ref=e80]: Design
+        - text: — Full technical design with typed interfaces, data models (dataclasses), 14 correctness properties, error hierarchy, retry configuration, and a testing strategy using both pytest and Hypothesis property-based tests.
+      - listitem [ref=e81]:
+        - strong [ref=e82]: Implementation
+        - text: — 15 top-level tasks broken into ~50 subtasks, executed sequentially with test checkpoints between major phases. Optional property-based tests marked separately from MVP-required work.
+    - heading "Tech Stack" [level=3] [ref=e83]
+    - table [ref=e84]:
+      - rowgroup [ref=e85]:
+        - row [ref=e86]:
+          - columnheader "Layer" [ref=e87]
+          - columnheader "Technology" [ref=e88]
+        - row [ref=e89]:
+          - cell "Runtime" [ref=e90]
+          - cell "Python 3.13, AWS Lambda" [ref=e91]
+        - row [ref=e92]:
+          - cell "AI/ML" [ref=e93]
+          - cell "Amazon Bedrock, Nova Lite (amazon.nova-lite-v1:0)" [ref=e94]
+        - row [ref=e95]:
+          - cell "Infrastructure" [ref=e96]
+          - cell "AWS SAM (template.yaml)" [ref=e97]
+        - row [ref=e98]:
+          - cell "Scheduling" [ref=e99]
+          - cell "Amazon EventBridge Scheduler" [ref=e100]
+        - row [ref=e101]:
+          - cell "Configuration" [ref=e102]
+          - cell "AWS Systems Manager Parameter Store" [ref=e103]
+        - row [ref=e104]:
+          - cell "Delivery" [ref=e105]
+          - cell "Amazon SES (email) + Amazon SNS (fallback alerts)" [ref=e106]
+        - row [ref=e107]:
+          - cell "Monitoring" [ref=e108]
+          - cell "Amazon CloudWatch Logs (structured JSON, 30-day retention)" [ref=e109]
+        - row [ref=e110]:
+          - cell "Testing" [ref=e111]
+          - cell "pytest, Hypothesis (property-based), moto (AWS mocking)" [ref=e112]
+    - heading "Deployment" [level=2] [ref=e113]
+    - code [ref=e115]: sam build sam deploy --guided \ --parameter-overrides \ RecipientEmails="you@example.com" \ SenderEmail="verified-sender@yourdomain.com" \ ScanRegions="us-east-1,us-west-2"
+    - heading "Prerequisites" [level=3] [ref=e116]
+    - list [ref=e117]:
+      - listitem [ref=e118]: AWS account with SAM CLI configured
+      - listitem [ref=e119]: Bedrock Nova Lite model access enabled in your region
+      - listitem [ref=e120]: SES sender email verified (recipient too, if still in sandbox)
+      - listitem [ref=e121]: Python 3.13 runtime available
+    - heading "Project Structure" [level=2] [ref=e122]
+    - code [ref=e124]: "src/ ├── config/settings.py # Parameter Store config loader ├── handler.py # Lambda entry point, pipeline orchestration ├── models/ │ ├── analysis.py # Recommendation, AnalysisResult, NotificationResult │ ├── exceptions.py # CostGuardianError hierarchy │ ├── resources.py # ResourceItem, ResourceInventory │ └── settings.py # Settings dataclass ├── prompts/analysis_prompt.py # Bedrock Nova Lite prompt template ├── services/ │ ├── analyzer.py # Bedrock InvokeModel + response parsing │ ├── notifier.py # SES email + SNS fallback │ ├── report_generator.py # Jinja2 HTML rendering │ ├── scanner.py # Orchestrator (regions × scanners) │ └── scanners/ # 11 per-service scanner modules │ ├── base.py # BaseScanner ABC │ ├── ec2_scanner.py │ ├── rds_scanner.py │ ├── ebs_scanner.py │ ├── eip_scanner.py │ ├── nat_gateway_scanner.py │ ├── lb_scanner.py │ ├── eks_scanner.py │ ├── lambda_scanner.py │ ├── s3_scanner.py │ ├── cloudwatch_logs_scanner.py │ └── sagemaker_scanner.py ├── templates/report.html # HTML email template (Jinja2) └── utils/ ├── logger.py # Structured JSON logging └── retry.py # Exponential backoff decorator template.yaml # AWS SAM infrastructure definition tests/ # Unit + property-based tests"
+    - heading "Correctness Properties" [level=2] [ref=e125]
+    - paragraph [ref=e126]: "14 formal properties were defined to specify what \"correct\" means for this system:"
+    - list [ref=e127]:
+      - listitem [ref=e128]: "Scanner invocation coverage: N regions × M scanners = N×M invocations"
+      - listitem [ref=e129]: Utilization metrics populated for applicable resources
+      - listitem [ref=e130]: ResourceInventory serialization round-trip preserves all fields
+      - listitem [ref=e131]: "Fault tolerance: failing services don't block others"
+      - listitem [ref=e132]: Non-empty inventory triggers Bedrock; empty inventory skips it
+      - listitem [ref=e133]: Bedrock response parsing produces complete AnalysisResult
+      - listitem [ref=e134]: "Retry exhaustion: N+1 failures raises error; success on attempt ≤ N+1 returns result"
+      - listitem [ref=e135]: Report contains all required sections (savings, top actions, idle, underutilized)
+      - listitem [ref=e136]: "Currency formatting: any float → $X.XX"
+      - listitem [ref=e137]: Notifier uses correct SES parameters from settings
+      - listitem [ref=e138]: SES failure triggers SNS fallback
+      - listitem [ref=e139]: Structured log entries contain required fields
+      - listitem [ref=e140]: Timeout warning at 80% threshold, not below
+      - listitem [ref=e141]: Exception logging includes full stack trace
+    - separator [ref=e142]
+    - heading "The Challenge" [level=2] [ref=e143]
+    - paragraph [ref=e144]:
+      - text: Built for the
+      - strong [ref=e145]: AWS Builder Center Weekend Agent Challenge (July 2026)
+      - text: ". The brief asks: build an autonomous agent that runs without human intervention, uses Amazon Bedrock for intelligence, and delivers value through a push-based mechanism."
+    - paragraph [ref=e146]: AWS Cost Guardian answers that by being the FinOps consultant that works while you sleep — scanning, analyzing, and reporting so you wake up to actionable savings recommendations every morning.
+    - generic [ref=e147]:
+      - strong [ref=e148]: "Links:"
+      - text: "GitHub:"
+      - link "[your-repo-url]" [ref=e149] [cursor=pointer]:
+        - /url: "#"
+      - text: "Challenge:"
+      - link "AWS Builder Center" [ref=e150] [cursor=pointer]:
+        - /url: https://community.aws/builderscenter
+  - paragraph [ref=e152]: Built with Kiro · AWS Cost Guardian · Weekend Agent Challenge 2026
